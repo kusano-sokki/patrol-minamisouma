@@ -1,7 +1,7 @@
 {
-  "id": "/patroltest/",
-  "name": "道路パトロール記録（試験）",
-  "short_name": "道路パト試験",
+  "id": "/patrol-minamisouma/",
+  "name": "道路パトロール記録（南相馬）",
+  "short_name": "道路パト南相馬",
   "description": "道路パトロールの走行軌跡・巡回状況・異常箇所を記録します",
   "lang": "ja",
   "start_url": "./",
