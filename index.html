@@ -3796,6 +3796,13 @@ try {
   Object.assign(S, JSON.parse(localStorage.getItem(rpKey("rp_settings")) || "{}"));
 } catch (e) {
 }
+if (!S.devId) {
+  S.devId = "D" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+  try {
+    localStorage.setItem(rpKey("rp_settings"), JSON.stringify(S));
+  } catch (e) {
+  }
+}
 if (!(S.cfgVer >= 2)) {
   if (S.bufferUsb === 5) S.bufferUsb = 8;
   S.cfgVer = 2;
@@ -5138,7 +5145,7 @@ function bc(step) {
   } catch (e) {
   }
 }
-const APP_VER = "2026-12-21a";
+const APP_VER = "2026-12-21b";
 function deviceInfo() {
   const n = navigator;
   return [
@@ -5314,6 +5321,7 @@ function askEventType() {
 }
 async function saveEvent(ev, type, memo) {
   ev.no = trip.events.length + 1;
+  ev.uid = S.devId + "-" + trip.id + "-" + ev.no;
   ev.type = type;
   ev.memo = memo || "";
   const n = cov.nearest(ev.lat, ev.lon);
@@ -5632,13 +5640,13 @@ async function clearCycle() {
       return;
     }
   }
-  const msg = (last ? `クリアの前に、<b>${cyc}巡目の最終日（${keyLabel(last)}）</b>の日報・異常箇所カード・GeoJSON・GPXを「Download」に保存します。<b>電波のある場所</b>で行ってください（日報の地図のため）。<br>` : `${cyc}巡目の記録がないため、ファイルは保存しません。<br>`) + "保存できたら、地図の青い表示がすべて赤（未巡回）に戻り、" + (cyc + 1) + "巡目として数え直します。日付ごとの記録は残ります。";
+  const msg = (last ? `クリアの前に、<b>${cyc}巡目の最終日（${keyLabel(last)}）</b>の日報・異常箇所カード・日次データを「Download」に保存します。<br>` : `${cyc}巡目の記録がないため、ファイルは保存しません。<br>`) + "保存できたら、地図の青い表示がすべて赤（未巡回）に戻り、" + (cyc + 1) + "巡目として数え直します。日付ごとの記録は残ります。";
   confirmSheet("巡回済（青）をクリアしますか？", msg, last ? "保存してクリア" : "クリアする", async () => {
     if (last) {
       try {
         const d = mergeDay(last, days.get(last));
         d.cc = await cycleCoverage(last);
-        await saveAllFiles(d, dayTable(d), last, { xlsx: true, gis: true });
+        await saveAllFiles(d, dayTable(d), last, { xlsx: true, daily: true });
       } catch (e) {
         toast("ファイルを保存できなかったため、クリアしませんでした：" + (e && e.message || e), 8e3);
         return;
@@ -5783,10 +5791,7 @@ async function showReport(key) {
     ${tb.rows.length ? `<div style="overflow-x:auto"><table class="cov"><tr><th>路線</th><th>区分</th><th>延長m</th><th>当日m</th><th>累計</th></tr>
     ${tb.rows.map((r) => `<tr><td>${escapeHtml(r.route)}</td><td>${r.dir || "上下共通"}</td><td>${Math.round(r.len)}</td><td>${Math.round(r.day)}</td><td><span class="pill" style="background:${r.cumPct >= 90 ? "var(--ok)" : "var(--mid)"}">${r.cumPct.toFixed(0)}%</span></td></tr>`).join("")}</table></div>` : ""}
     <button class="btn" id="xXlsx" style="background:var(--navy);color:var(--onnavy);border-color:var(--navy);min-height:64px;font-size:21px">日報（Excel）を保存</button>
-    <div class="hint" style="margin-top:-2px">日報${d.events.length ? "・異常箇所カード" : ""}（Excel）を保存します。</div>
-    <button class="btn" id="xGis" style="min-height:56px">GIS用データ（GeoJSON・GPX）を保存</button>
-    <div class="hint" style="margin-top:-2px">走行軌跡・巡回区間・異常箇所（GeoJSON）と、走行軌跡（GPX）を保存します。必要なときだけで大丈夫です（記録を削除しない限り、あとからでも保存できます）。</div>
-    
+    <div class="hint" style="margin-top:-2px">日報${d.events.length ? "・異常箇所カード" : ""}（Excel）と、パソコン版に取り込む「日次データ」をまとめて保存します。</div>
     <div class="hint">保存先：タブレットの「内部ストレージ ＞ Download」。パソコンにUSB-Cでつなぐと、パソコンから取り出せます（ファイル名は「道路パト_」で始まります）。同じ日に2回以上保存すると、名前の後ろに (1) などが付きます。</div>
     <div class="row"><button class="big ghost" id="xClose">閉じる</button></div>`, (root) => {
     root.querySelector("#xClose").onclick = closeSheet;
@@ -5803,14 +5808,13 @@ async function showReport(key) {
         btn.disabled = false;
       }
     };
-    saveBtn("#xXlsx", { xlsx: true });
-    saveBtn("#xGis", { gis: true });
+    saveBtn("#xXlsx", { xlsx: true, daily: true });
   });
 }
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /* what = { xlsx: 日報・異常箇所カード, gis: GeoJSON・GPX } */
 async function saveAllFiles(d, tb, key, what = { xlsx: true, gis: true }) {
-  const hasEv = d.events.length > 0, nf = (what.xlsx ? hasEv ? 2 : 1 : 0) + (what.gis ? 2 : 0);
+  const hasEv = d.events.length > 0, nf = (what.xlsx ? hasEv ? 2 : 1 : 0) + (what.gis ? 2 : 0) + (what.daily ? 1 : 0);
   await saveStep(`${nf}つのファイルを作成しています…`);
   const out = [];
   if (what.xlsx) {
@@ -5821,6 +5825,10 @@ async function saveAllFiles(d, tb, key, what = { xlsx: true, gis: true }) {
       const c = await buildCardXlsx(d);
       out.push(new File([c], `道路パト_異常箇所カード_${distFile(d.routeName)}${keyFile(key)}.xlsx`, { type: XLSX_MIME }));
     }
+  }
+  if (what.daily) {
+    await saveStep("日次データ（パソコン用）を作成しています…");
+    out.push(new File([JSON.stringify(await buildDaily(d, key))], `道路パト_日次データ_${distFile(d.routeName)}${keyFile(key)}.json`, { type: "application/json" }));
   }
   if (what.gis) out.push(new File([JSON.stringify(buildGeoJSON(d, tb.dc, tb.rows))],`道路パト_巡回結果_${distFile(d.routeName)}${keyFile(key)}.geojson`, { type: "application/geo+json" }));
   if (what.gis) out.push(new File([buildGpx(d)], `道路パト_軌跡_${distFile(d.routeName)}${keyFile(key)}.gpx`, { type: "application/gpx+xml" }));
@@ -5841,6 +5849,26 @@ function download(blob, name) {
     URL.revokeObjectURL(a.href);
     a.remove();
   }, 3e3);
+}
+/* パソコン版に取り込む「日次データ」：その日の走行記録（精度・途切れ・トンネル補完の印付き）、異常箇所（写真付き）、判定の設定、巡目の区切り */
+async function buildDaily(d, key) {
+  const ev = [];
+  for (const t of d.trips) for (const e of t.events || []) {
+    const photos = [];
+    for (const k of evPhotos(e)) {
+      const b = await DB.get("photos", k).catch(() => null);
+      if (b) photos.push("data:image/jpeg;base64," + await toB64(b));
+    }
+    ev.push({ uid: e.uid || S.devId + "-" + t.id + "-" + e.no, no: e.no, t: e.t, lat: e.lat, lon: e.lon, acc: e.acc, type: e.type, memo: e.memo || "", route: e.route || "", dir: e.dir || "", name: t.name || "", photos });
+  }
+  return {
+    format: "roadpatrol-daily", ver: 1, app: APP_VER, ns: RP_NS, id: S.devId + "_" + key,
+    device: S.devId, district: d.routeName || "", date: keyDate(key), cycle: keyCyc(key), created: Date.now(), clears,
+    settings: { buffer: S.buffer, bufferUsb: S.bufferUsb, coverRatio: S.coverRatio || 50, pieceLen: S.pieceLen },
+    trips: d.trips.map((t) => ({ id: t.id, start: t.start, end: t.end, source: t.source, name: t.name || "", car: t.car || "", routeName: t.routeName || "", dist: Math.round(t.dist || 0),
+      points: (t.id === (trip && trip.id) ? trip.points : t.points).map((p) => Object.assign({ t: p.t, lat: p.lat, lon: p.lon, acc: p.acc }, p.brk ? { brk: true } : {}, p.tun ? { tun: p.tun } : {})) })),
+    events: ev
+  };
 }
 function buildGeoJSON(d, c, rows) {
   const F = [];
@@ -6248,7 +6276,7 @@ async function buildXlsx(d, tb) {
     });
   });
   const HDR = ["路線番号", "区分", "延長(m)", "当日巡回延長(m)", "累計巡回延長(m)", "累計巡回率(%)", "状況"];
-  const NOTE = "※背景は国土地理院の地理院タイル（淡色地図）。位置はGNSS測位によるもので誤差を含みます。走行軌跡はGPXファイルで別途保存できます。";
+  const NOTE = "※位置はGNSS測位によるもので誤差を含みます。巡回状況図・全路線の巡回状況は、パソコン版で作成します。";
   const rows = tb.rows;
   /* 1ページ目：路線26行（14行目に見出し）。2ページ目以降：各ページ50行（見出し・表題・路線47行・注記）。最低3ページ、路線が多ければページを足す */
   const pages = [{ t: 14, cap: 26 }];
@@ -6292,32 +6320,6 @@ async function buildXlsx(d, tb) {
     ws.getCell(16, 1).alignment = { horizontal: "center" };
   }
   ws.pageSetup.printArea = `A1:G${lastRow}`;
-  const ms = wb.addWorksheet("巡回状況図", {
-    views: [{ state: "normal", showGridLines: false, zoomScale: 100, zoomScaleNormal: 100 }],
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true, margins: { left: 0.43, right: 0.43, top: 0.51, bottom: 0.51, header: 0.2, footer: 0.2 } }
-  });
-  ms.columns = Array.from({ length: 14 }, () => ({ width: 10 }));
-  ms.getRow(1).height = 9.95;
-  ms.getCell("A2").value = "巡回状況図" + (d.routeName ? "　" + d.routeName : "");
-  ms.getCell("A2").font = { bold: true, size: 13 };
-  ms.getRow(2).height = 20.1;
-  {
-    const IW = 1050, IH = 711, nr = Math.ceil(IH * 72 / 96 / 15);
-    for (let i = 1; i <= nr; i++) ms.getRow(2 + i).height = 15;
-    ms.pageSetup.printArea = `A1:N${2 + nr}`;
-    await saveStep("日報を作成しています…（巡回状況図）");
-    try {
-      const ov = await drawOverview(d, tb.dc, Math.round(IW * 1.5), Math.round(IH * 1.5));
-      const ovB = await new Promise((r) => ov.toBlob(r, "image/png"));
-      if (!ovB) throw new Error("画像を作れませんでした");
-      ms.addImage(wb.addImage({ base64: await toB64(ovB), extension: "png" }), { tl: { nativeCol: 0, nativeColOff: 0, nativeRow: 2, nativeRowOff: 0 }, ext: { width: IW, height: IH }, editAs: "oneCell" });
-    } catch (e) {
-      ms.getCell("A4").value = "巡回状況図を作成できませんでした（" + (e && e.message || e) + "）。アプリを開き直して、もう一度保存してください。";
-      ms.getCell("A4").font = { color: { argb: "FFB3261E" } };
-    }
-  }
-  await saveStep("日報を作成しています…（全路線の巡回状況）");
-  await addAllRoutesSheet(wb, head, box, d);
   await saveStep("日報を作成しています…（ファイルに書き出し中）");
   wb.eachSheet((w) => {
     w.eachRow({ includeEmpty: true }, (row) => row.eachCell({ includeEmpty: true }, (cl) => {
