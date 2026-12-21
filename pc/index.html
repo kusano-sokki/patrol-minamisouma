@@ -730,6 +730,22 @@ button{font-family:inherit}
 #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#14202bee;color:#fff;padding:12px 20px;border-radius:10px;font-size:15px;z-index:3000;max-width:90%}
 #busy{position:fixed;inset:0;background:#ffffffb0;z-index:2500;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
 #printTitle{display:none}
+#cards{display:none}
+.cardp{font-size:11pt;color:#000}
+.cardp .ch{background:#b8cce4;font-size:17pt;font-weight:700;padding:6px 10px}
+.cardp .cs{font-size:9pt;color:#5b6875;margin:3px 0 6px}
+.cardp .ct{width:100%;border-collapse:collapse;margin-bottom:6px}
+.cardp .ct th{background:#eef2f6;border:1px solid #9aa5b1;width:17%;padding:4px 6px;font-weight:700;text-align:center}
+.cardp .ct td{border:1px solid #9aa5b1;padding:4px 6px}
+.cardp .ct td.tall{height:40px;vertical-align:top}
+.cardp .cl{font-weight:700;margin:6px 0 3px;border-left:4px solid #4f81bd;padding-left:6px}
+.cardp .cl span{font-weight:400;font-size:8pt;color:#0563c1}
+.cardp .cm{display:block;width:100%;height:92mm;object-fit:cover;border:1px solid #9aa5b1}
+.cardp .cmx{height:60mm;display:flex;align-items:center;justify-content:center;color:#888}
+.cardp .cph{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cardp .cph img{width:100%;height:42mm;object-fit:cover;border:1px solid #9aa5b1}
+.cardp .nop{height:42mm;border:1px dashed #bbb;display:flex;align-items:center;justify-content:center;color:#999;font-size:9pt}
+.cardp .cf{font-size:8pt;color:#5b6875;margin-top:4px}
 [hidden]{display:none!important}
 @media print{
   @page{size:A4 landscape;margin:10mm}
@@ -745,16 +761,19 @@ button{font-family:inherit}
   body.printing-led #tab-led{display:block!important}
   .tbl th{position:static}
   .tbl{font-size:10.5px}
+  @page card{size:A4 portrait;margin:12mm}
+  body.printing-cards main,body.printing-cards #dlg{display:none!important}
+  body.printing-cards #cards{display:block}
+  .cardp{page:card;break-after:page}
+  .cardp:last-child{break-after:auto}
 }
 </style>
 </head>
 <body>
 <header><h1>道路パトロール記録　パソコン版</h1><small id="ver"></small><span class="sp"></span><small>保存先：<b id="storeLabel"></b></small><button class="mini" id="changeDir">フォルダを変える</button></header>
 <div id="setup" hidden>
-  <h2>はじめに</h2>
-  <p id="setupMsg"></p>
+  <p id="setupMsg" style="font-size:17px"></p>
   <div class="row"><button class="primary" id="setupBtn">フォルダを選ぶ</button><button class="btn" id="setupOther" hidden>別のフォルダを選ぶ</button></div>
-  <p class="note">Chrome または Edge でお使いください。データはこのパソコン（選んだフォルダ）の中だけに保存され、インターネットには送りません。</p>
 </div>
 <nav><button data-tab="imp">1　取り込み</button><button data-tab="cov">2　巡回状況</button><button data-tab="led">3　異常・修繕台帳</button></nav>
 <main>
@@ -782,7 +801,7 @@ button{font-family:inherit}
   <div class="tblwrap" id="covTable"></div>
 </section>
 <section id="tab-led" hidden>
-  <div class="row noprint"><select id="ledSel"></select><span class="sp"></span><button class="primary" id="ledPrint">印刷する</button><button class="btn" id="ledXlsx">Excelで保存</button><button class="btn danger" id="ledClose">台帳を締めて新しくする</button></div>
+  <div class="row noprint"><select id="ledSel"></select><span class="sp"></span><button class="primary" id="ledPrint">印刷する</button><button class="btn" id="ledCards" disabled>カードを印刷（行の左で選ぶ）</button><button class="btn" id="ledXlsx">Excelで保存</button><button class="btn danger" id="ledClose">台帳を締めて新しくする</button></div>
   <div class="warn" id="ledRo" hidden>確定済みの台帳を表示しています（変更はできません）。現在の台帳に戻るには、左上で「現在の台帳」を選んでください。</div>
   <div class="row filters noprint"><select id="fSt"><option value="">すべての状況</option><option>未完了</option><option>未対応</option><option>業者手配済</option><option>対応中</option><option>完了</option></select><select id="fDist"></select><select id="fType"></select><span class="note">行を押すと、写真の確認と対応状況の入力ができます。＊は前の台帳から引き継いだものです。</span></div>
   <div class="tblwrap" id="ledTable"></div>
@@ -790,6 +809,7 @@ button{font-family:inherit}
   <div id="ledStats"></div>
 </section>
 </main>
+<div id="cards"></div>
 <div id="dlg" hidden><div id="dlgBody"></div></div>
 <div id="busy" hidden><span id="busyMsg"></span></div>
 <div id="toast" hidden></div>
@@ -3482,7 +3502,7 @@ button{font-family:inherit}
    ・タブレットの「日次データ」と路線データを取り込み、市全体の巡回状況（青・赤）と異常・修繕台帳を管理する
    ・データは選んだフォルダ（市のパソコン・共有フォルダ）に保存し、インターネットには送らない
    ・巡回の判定はタブレットと同じ仕組み（下の「共通の判定部品」）で計算し直す */
-const PC_VER = "2026-12-21b";
+const PC_VER = "2026-12-22a";
 const $ = (id) => document.getElementById(id);
 const NS = location.pathname.split("/").filter(Boolean)[0] || "local";
 let S = { coverRatio: 50, pieceLen: 10, buffer: 10, bufferUsb: 8 };
@@ -4114,9 +4134,13 @@ const saveSettings = () => Store.writeJSON("設定.json", APP.settings);
 /* ---------------- 取り込み ---------------- */
 async function importFiles(files) {
   const res = [];
-  let i = 0;
+  let i = 0, skipped = 0;
   for (const f of files) {
     i++;
+    if (!/\.(geo)?json$/i.test(f.name)) {
+      skipped++;
+      continue;
+    }
     await busy(`取り込んでいます（${i}/${files.length}）：${f.name}`);
     try {
       const j = JSON.parse(await f.text());
@@ -4127,6 +4151,7 @@ async function importFiles(files) {
       res.push("✕ " + f.name + "：読み込めませんでした（" + (e.message || e) + "）");
     }
   }
+  if (skipped) res.push(`― 日次データ・路線データ以外のファイル ${skipped}件（Excelなど）は、取り込み不要のため読み飛ばしました`);
   await busy("");
   APP.covCache.clear();
   $("impLog").innerHTML = res.map((r) => `<li>${esc(r)}</li>`).join("");
@@ -4435,6 +4460,12 @@ async function exportCoverageXlsx() {
 
 /* ---------------- 画面：異常・修繕台帳 ---------------- */
 const curLedger = () => APP.viewLedger || APP.ledger;
+const SEL = new Set();
+function updSel() {
+  const n = curLedger().items.filter((i) => SEL.has(i.uid)).length;
+  $("ledCards").textContent = n ? `選んだ ${n}件のカードを印刷` : "カードを印刷（行の左で選ぶ）";
+  $("ledCards").disabled = !n;
+}
 const readOnly = () => !!APP.viewLedger;
 function ledgerStats(items) {
   const types = [...new Set(items.map((i) => i.type))];
@@ -4467,8 +4498,20 @@ function renderLedger() {
   keepSel($("fDist"), dists, "すべての地区");
   keepSel($("fType"), types, "すべての種類");
   const items = L0.items.filter((i) => (!fs || (fs === "未完了" ? i.status !== "完了" : i.status === fs)) && (!fd || i.district === fd) && (!ft || i.type === ft));
-  $("ledTable").innerHTML = items.length ? `<table class="tbl click"><thead><tr><th>No</th><th>発見日</th><th>地区</th><th>路線</th><th>種類</th><th>メモ</th><th>写真</th><th>対応状況</th><th>工事番号</th><th>委託会社名</th><th>対応予定日</th><th>完了日</th><th>費用(円)</th><th>備考</th></tr></thead><tbody>${items.map((i) => `<tr data-uid="${esc(i.uid)}"><td class="c">${i.no}${i.carried ? '<small title="前の台帳から引き継ぎ">＊</small>' : ""}</td><td class="c">${fmtDate(i.t)}</td><td>${esc(i.district)}</td><td class="c">${esc(i.route)}</td><td>${esc(i.type)}</td><td>${esc(i.memo)}</td><td class="c">${i.photos.length || ""}</td><td class="c"><span class="pill" style="background:${STATUS_COLOR[i.status]}">${esc(i.status)}</span></td><td>${esc(i.kouji)}</td><td>${esc(i.gaisha)}</td><td class="c">${i.yotei ? esc(i.yotei.replace(/-/g, "/")) : ""}</td><td class="c">${i.kanryo ? esc(i.kanryo.replace(/-/g, "/")) : ""}</td><td class="r">${i.hiyo !== "" && i.hiyo != null ? Number(i.hiyo).toLocaleString() : ""}</td><td>${esc(i.biko)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">該当する異常箇所はありません。${L0.items.length ? "" : "タブレットの日次データを取り込むと、ここに表示されます。"}</p>`;
-  $("ledTable").querySelectorAll("tr[data-uid]").forEach((tr) => tr.onclick = () => openItem(tr.dataset.uid));
+  $("ledTable").innerHTML = items.length ? `<table class="tbl click"><thead><tr><th class="noprint"><input type="checkbox" id="chkAll" title="すべて選ぶ"></th><th>No</th><th>発見日</th><th>地区</th><th>路線</th><th>種類</th><th>メモ</th><th>写真</th><th>対応状況</th><th>工事番号</th><th>委託会社名</th><th>対応予定日</th><th>完了日</th><th>費用(円)</th><th>備考</th></tr></thead><tbody>${items.map((i) => `<tr data-uid="${esc(i.uid)}"><td class="c noprint chk"><input type="checkbox" data-sel="${esc(i.uid)}"${SEL.has(i.uid) ? " checked" : ""}></td><td class="c">${i.no}${i.carried ? '<small title="前の台帳から引き継ぎ">＊</small>' : ""}</td><td class="c">${fmtDate(i.t)}</td><td>${esc(i.district)}</td><td class="c">${esc(i.route)}</td><td>${esc(i.type)}</td><td>${esc(i.memo)}</td><td class="c">${i.photos.length || ""}</td><td class="c"><span class="pill" style="background:${STATUS_COLOR[i.status]}">${esc(i.status)}</span></td><td>${esc(i.kouji)}</td><td>${esc(i.gaisha)}</td><td class="c">${i.yotei ? esc(i.yotei.replace(/-/g, "/")) : ""}</td><td class="c">${i.kanryo ? esc(i.kanryo.replace(/-/g, "/")) : ""}</td><td class="r">${i.hiyo !== "" && i.hiyo != null ? Number(i.hiyo).toLocaleString() : ""}</td><td>${esc(i.biko)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">該当する異常箇所はありません。${L0.items.length ? "" : "タブレットの日次データを取り込むと、ここに表示されます。"}</p>`;
+  $("ledTable").querySelectorAll("tr[data-uid]").forEach((tr) => tr.onclick = (e) => {
+    if (e.target.closest(".chk")) return;
+    openItem(tr.dataset.uid);
+  });
+  $("ledTable").querySelectorAll("[data-sel]").forEach((c) => c.onchange = () => {
+    c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel);
+    updSel();
+  });
+  if ($("chkAll")) $("chkAll").onchange = () => {
+    items.forEach((i) => $("chkAll").checked ? SEL.add(i.uid) : SEL.delete(i.uid));
+    renderLedger();
+  };
+  updSel();
   const st = ledgerStats(L0.items);
   $("ledStats").innerHTML = `<div class="cards"><div class="card"><small>件数</small><b>${st.total}件</b></div><div class="card"><small>完了</small><b>${st.nDone}件</b></div><div class="card"><small>費用の合計</small><b>${st.cost.toLocaleString()}円</b></div><div class="card"><small>発見から完了まで（平均）</small><b>${st.avgDays == null ? "―" : st.avgDays.toFixed(1) + "日"}</b></div></div>
     <div class="two"><table class="tbl"><thead><tr><th>種類</th><th>件数</th>${STATUS.map((s) => `<th>${s}</th>`).join("")}<th>費用(円)</th></tr></thead><tbody>${st.byType.map((r) => `<tr><td>${esc(r.t)}</td><td class="r">${r.n}</td>${r.s.map((n) => `<td class="r">${n}</td>`).join("")}<td class="r">${r.cost.toLocaleString()}</td></tr>`).join("")}</tbody></table>
@@ -4489,13 +4532,18 @@ async function openItem(uid) {
     <div class="form"><label>対応状況<select id="iSt" ${ro ? "disabled" : ""}>${STATUS.map((s) => `<option${s === it.status ? " selected" : ""}>${s}</option>`).join("")}</select></label>
     ${f("iKouji", "工事番号", it.kouji)}${f("iGaisha", "委託会社名", it.gaisha)}${f("iYotei", "対応予定日", it.yotei, "date")}${f("iKanryo", "完了日", it.kanryo, "date")}${f("iHiyo", "費用（円）", it.hiyo, "number", 'min="0" step="1"')}
     <label class="wide">備考<input id="iBiko" type="text" value="${esc(it.biko)}" ${ro ? "disabled" : ""}></label></div>
-    <div class="btns">${ro ? "" : '<button class="primary" id="iSave">保存する</button>'}<button class="btn" id="iClose">閉じる</button></div>`;
+    <div class="btns"><button class="btn" id="iCard">このカードを印刷</button><span class="sp"></span>${ro ? "" : '<button class="primary" id="iSave">保存する</button>'}<button class="btn" id="iClose">閉じる</button></div>`;
   $("dlg").hidden = false;
   const close = () => {
     $("dlg").hidden = true;
     urls.forEach((u) => URL.revokeObjectURL(u));
   };
   $("iClose").onclick = close;
+  $("iCard").onclick = async () => {
+    if (!ro && $("iSave")) await $("iSave").onclick();
+    else close();
+    printCards([it]);
+  };
   if (!ro) {
     $("iKanryo").onchange = () => {
       if ($("iKanryo").value) $("iSt").value = "完了";
@@ -4515,25 +4563,35 @@ async function closeLedger() {
   if (!n) return toast("台帳に異常箇所がありません");
   if (!confirm(`台帳を締めて、新しい台帳にします。\n\n・今の台帳（${fmtDate(APP.ledger.startedAt)}〜今日、${n}件）は「確定済み」として保存され、あとから見ることができます（変更はできません）。\n・完了していない ${carry.length}件 は、新しい台帳に引き継ぎます。\n\nよろしいですか？`)) return;
   const now = Date.now(), file = "確定_" + isoDay(now).replace(/-/g, "") + "_" + pad(new Date(now).getHours()) + pad(new Date(now).getMinutes()) + ".json";
-  await Store.writeJSON("台帳/" + file, Object.assign({}, APP.ledger, { closedAt: now }));
+  const closed = Object.assign({}, APP.ledger, { closedAt: now });
+  await Store.writeJSON("台帳/" + file, closed);
+  let xl = null;
+  try {
+    xl = await exportLedgerXlsx(closed, true);
+    await Store.writeBlob("台帳/" + file.replace(/\.json$/, ".xlsx"), xl.blob);
+  } catch (e) {
+    toast("Excelを作れませんでした（台帳は締めました）：" + e.message, 8e3);
+  }
   const nl = newLedger();
   nl.startedAt = now;
   carry.forEach((i) => nl.items.push(Object.assign({}, i, { carried: true, prevNo: i.no, no: nl.nextNo++ })));
   APP.ledger = nl;
   await saveLedger();
   await loadAll();
-  toast(`台帳を締めました。新しい台帳に ${carry.length}件 を引き継ぎました`, 6e3);
   renderAll();
+  if (xl) {
+    alert(`台帳を締めました。新しい台帳に ${carry.length}件 を引き継ぎました。\n\n続けて、確定した台帳のExcelを保存します。保存する場所（例：台帳のExcelを置くフォルダ）を選んでください。\n（同じExcelは、データフォルダの「台帳」の中にも保存してあります）`);
+    await saveFile(xl.blob, xl.name);
+  } else toast(`台帳を締めました。新しい台帳に ${carry.length}件 を引き継ぎました`, 6e3);
 }
-async function exportLedgerXlsx() {
-  const L0 = curLedger();
+async function exportLedgerXlsx(L0 = curLedger(), onlyBuffer = false) {
   await busy("Excelを作成しています…");
   await loadExcel();
   const wb = new ExcelJS.Workbook();
   wb.creator = "道路パトロール記録（パソコン版）";
   const ws = wb.addWorksheet("異常・修繕台帳", { views: [{ state: "frozen", ySplit: 3 }], pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   ws.pageSetup.printTitlesRow = "3:3";
-  const hd = [["No", 6], ["発見日時", 16], ["地区", 10], ["路線", 8], ["種類", 14], ["メモ", 26], ["写真", 6], ["対応状況", 11], ["工事番号", 12], ["委託会社名", 16], ["対応予定日", 12], ["完了日", 12], ["費用(円)", 12], ["備考", 22], ["緯度", 12], ["経度", 13]];
+  const hd = [["No", 6], ["発見日時", 16], ["地区", 10], ["路線", 8], ["種類", 14], ["メモ", 26], ["写真", 20], ["対応状況", 11], ["工事番号", 12], ["委託会社名", 16], ["対応予定日", 12], ["完了日", 12], ["費用(円)", 12], ["備考", 22], ["緯度", 12], ["経度", 13], ["地図", 12]];
   ws.columns = hd.map(([, w]) => ({ width: w }));
   ws.getCell("A1").value = "異常・修繕台帳　" + fmtDate(L0.startedAt) + "〜" + (L0.closedAt ? fmtDate(L0.closedAt) + "（確定済み）" : fmtDate(Date.now()) + " 時点");
   ws.getCell("A1").font = { bold: true, size: 15 };
@@ -4547,7 +4605,7 @@ async function exportLedgerXlsx() {
   });
   ws.getRow(3).height = 24;
   L0.items.forEach((i, k) => {
-    const r = 4 + k, vals = [i.no, fmtDT(i.t), i.district, i.route, i.type, i.memo, i.photos.length || "", i.status, i.kouji, i.gaisha, i.yotei ? i.yotei.replace(/-/g, "/") : "", i.kanryo ? i.kanryo.replace(/-/g, "/") : "", i.hiyo === "" || i.hiyo == null ? "" : +i.hiyo, i.biko, +i.lat.toFixed(7), +i.lon.toFixed(7)];
+    const r = 4 + k, vals = [i.no, fmtDT(i.t), i.district, i.route, i.type, i.memo, i.photos.length ? i.photos.length + "枚" : "", i.status, i.kouji, i.gaisha, i.yotei ? i.yotei.replace(/-/g, "/") : "", i.kanryo ? i.kanryo.replace(/-/g, "/") : "", i.hiyo === "" || i.hiyo == null ? "" : +i.hiyo, i.biko, +i.lat.toFixed(7), +i.lon.toFixed(7), { text: "地理院地図", hyperlink: `https://maps.gsi.go.jp/#18/${i.lat.toFixed(6)}/${i.lon.toFixed(6)}/` }];
     vals.forEach((v, j) => {
       const c = ws.getCell(r, j + 1);
       c.value = v;
@@ -4555,8 +4613,20 @@ async function exportLedgerXlsx() {
       c.alignment = { vertical: "middle", horizontal: [0, 1, 3, 6, 7, 10, 11].includes(j) ? "center" : j === 12 ? "right" : "left", wrapText: j === 5 || j === 13 };
     });
     ws.getCell(r, 13).numFmt = "#,##0";
+    ws.getCell(r, 17).font = { color: { argb: "FF0563C1" }, underline: true };
   });
-  if (L0.items.length) ws.autoFilter = `A3:P${3 + L0.items.length}`;
+  for (let k = 0; k < L0.items.length; k++) {
+    const i = L0.items[k];
+    if (!i.photos.length) continue;
+    if (k % 20 === 0) await busy(`Excelに写真を入れています（${k + 1}/${L0.items.length}）…`);
+    const th = await thumbB64(i.photos[0]);
+    if (!th) continue;
+    const h = Math.round(th.h * 120 / th.w);
+    ws.getRow(4 + k).height = Math.max(20, h * 0.75 + 6);
+    ws.addImage(wb.addImage({ base64: th.b64, extension: "jpeg" }), { tl: { col: 6.05, row: 3 + k + 0.05 }, ext: { width: 120, height: h }, editAs: "oneCell" });
+    ws.getCell(4 + k, 7).alignment = { vertical: "bottom", horizontal: "right" };
+  }
+  if (L0.items.length) ws.autoFilter = `A3:Q${3 + L0.items.length}`;
   const st = ledgerStats(L0.items), s2 = wb.addWorksheet("集計", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   s2.columns = [{ width: 18 }, { width: 10 }, ...STATUS.map(() => ({ width: 11 })), { width: 14 }];
   s2.getCell("A1").value = "異常・修繕の集計　" + fmtDate(L0.startedAt) + "〜" + fmtDate(L0.closedAt || Date.now());
@@ -4587,7 +4657,122 @@ async function exportLedgerXlsx() {
   fontAll(wb);
   const buf = await wb.xlsx.writeBuffer();
   await busy("");
-  await saveFile(new Blob([buf]), `道路パト_異常修繕台帳_${isoDay(L0.startedAt)}〜${isoDay(L0.closedAt || Date.now())}.xlsx`);
+  const blob = new Blob([buf]), name = `道路パト_異常修繕台帳_${isoDay(L0.startedAt)}_${isoDay(L0.closedAt || Date.now())}${L0.closedAt ? "_確定" : ""}.xlsx`;
+  if (onlyBuffer) return { blob, name };
+  await saveFile(blob, name);
+}
+
+/* ---------------- 異常箇所カード（A4縦・1か所1枚） ---------------- */
+const tileX = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
+const tileY = (lat, z) => {
+  const s = Math.sin(lat * D2R);
+  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z;
+};
+function loadImg(url) {
+  return new Promise((res) => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    const t = setTimeout(() => res(null), 8e3);
+    im.onload = () => (clearTimeout(t), res(im));
+    im.onerror = () => (clearTimeout(t), res(null));
+    im.src = url;
+  });
+}
+/* 位置図：地理院地図（標準）ズーム17、中心に赤い印。通信できないときは null */
+async function siteMap(lat, lon, W = 760, H = 376) {
+  const z = 17, cx = tileX(lon, z), cy = tileY(lat, z), cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#f2f2f2";
+  g.fillRect(0, 0, W, H);
+  const jobs = [];
+  for (let tx = Math.floor((cx - W / 2) / 256); tx <= Math.floor((cx + W / 2) / 256); tx++) for (let ty = Math.floor((cy - H / 2) / 256); ty <= Math.floor((cy + H / 2) / 256); ty++) jobs.push(loadImg(`https://cyberjapandata.gsi.go.jp/xyz/std/${z}/${tx}/${ty}.png`).then((im) => ({ im, tx, ty })));
+  let n = 0;
+  for (const { im, tx, ty } of await Promise.all(jobs)) if (im) {
+    g.drawImage(im, W / 2 + tx * 256 - cx, H / 2 + ty * 256 - cy);
+    n++;
+  }
+  g.strokeStyle = "#e00000";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(W / 2, H / 2, 14, 0, 7);
+  g.moveTo(W / 2 - 24, H / 2);
+  g.lineTo(W / 2 + 24, H / 2);
+  g.moveTo(W / 2, H / 2 - 24);
+  g.lineTo(W / 2, H / 2 + 24);
+  g.stroke();
+  const mpp = 156543.03392 * Math.cos(lat * D2R) / 2 ** z, sb = 50;
+  g.fillStyle = "#000";
+  g.fillRect(14, H - 18, sb / mpp, 4);
+  g.font = "13px sans-serif";
+  g.fillText(sb + " m", 20 + sb / mpp, H - 12);
+  g.textAlign = "right";
+  g.fillText(n ? "地理院地図（標準）国土地理院" : "背景地図なし（通信できませんでした）", W - 10, H - 10);
+  try {
+    return cv.toDataURL("image/jpeg", 0.88);
+  } catch (e) {
+    return null;
+  }
+}
+async function photoURLs(it) {
+  const out = [];
+  for (const p of it.photos || []) {
+    const b = await Store.readBlob(p);
+    if (b) out.push(URL.createObjectURL(b));
+  }
+  return out;
+}
+async function printCards(items) {
+  if (!items.length) return;
+  const L0 = curLedger(), urls = [];
+  let html = "";
+  let k = 0;
+  for (const it of items) {
+    k++;
+    await busy(`カードを準備しています（${k}/${items.length}）…`);
+    const mapURL = await siteMap(it.lat, it.lon), ph = await photoURLs(it);
+    urls.push(...ph);
+    const yen = it.hiyo === "" || it.hiyo == null ? "" : Number(it.hiyo).toLocaleString() + " 円";
+    html += `<div class="cardp"><div class="ch">異常箇所カード　No.${it.no}　${esc(it.type)}</div>
+      <div class="cs">道路パトロール記録　台帳 ${fmtDate(L0.startedAt)}〜${L0.closedAt ? fmtDate(L0.closedAt) : ""}${it.carried ? "　（前の台帳 No." + (it.prevNo || "") + " から引き継ぎ）" : ""}</div>
+      <table class="ct"><tr><th>発見日時</th><td>${fmtDT(it.t)}</td><th>地区・路線</th><td>${esc(it.district)}　${esc(it.route)}${it.dir ? "（" + esc(it.dir) + "）" : ""}</td></tr>
+      <tr><th>種類</th><td>${esc(it.type)}</td><th>緯度・経度</th><td>${it.lat.toFixed(7)}, ${it.lon.toFixed(7)}</td></tr>
+      <tr><th>発見者</th><td>${esc(it.name)}</td><th>位置の精度</th><td>±${(+it.acc || 0).toFixed(1)} m</td></tr>
+      <tr><th>メモ</th><td colspan="3">${esc(it.memo)}</td></tr></table>
+      <div class="cl">位置図（赤い印＝該当箇所）　<span>https://maps.gsi.go.jp/#18/${it.lat.toFixed(6)}/${it.lon.toFixed(6)}/</span></div>
+      ${mapURL ? `<img class="cm" src="${mapURL}" alt="位置図">` : '<div class="cm cmx">位置図を作れませんでした（通信を確認してください）</div>'}
+      <div class="cl">写真</div><div class="cph">${[0, 1, 2].map((j) => ph[j] ? `<img src="${ph[j]}" alt="写真${j + 1}">` : '<div class="nop">（写真なし）</div>').join("")}</div>
+      <div class="cl">修繕管理</div>
+      <table class="ct"><tr><th>対応状況</th><td>${esc(it.status)}</td><th>工事番号</th><td>${esc(it.kouji)}</td></tr>
+      <tr><th>委託会社名</th><td>${esc(it.gaisha)}</td><th>費用</th><td>${yen}</td></tr>
+      <tr><th>対応予定日</th><td>${esc((it.yotei || "").replace(/-/g, "/"))}</td><th>完了日</th><td>${esc((it.kanryo || "").replace(/-/g, "/"))}</td></tr>
+      <tr><th>備考</th><td colspan="3" class="tall">${esc(it.biko)}</td></tr></table>
+      <div class="cf">出典：地理院タイル（国土地理院）。位置はGNSS測位によるもので誤差を含みます。</div></div>`;
+  }
+  $("cards").innerHTML = html;
+  await Promise.all([...$("cards").querySelectorAll("img")].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))));
+  await busy("");
+  document.body.classList.add("printing-cards");
+  window.print();
+  document.body.classList.remove("printing-cards");
+  setTimeout(() => {
+    $("cards").innerHTML = "";
+    urls.forEach((u) => URL.revokeObjectURL(u));
+  }, 1000);
+}
+async function thumbB64(path) {
+  const b = await Store.readBlob(path);
+  if (!b) return null;
+  try {
+    const bmp = await createImageBitmap(b), s = 200 / Math.max(bmp.width, bmp.height), cv = document.createElement("canvas");
+    cv.width = Math.round(bmp.width * s);
+    cv.height = Math.round(bmp.height * s);
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    return { b64: cv.toDataURL("image/jpeg", 0.8).split(",")[1], w: cv.width, h: cv.height };
+  } catch (e) {
+    return null;
+  }
 }
 
 /* ---------------- 画面：取り込み ---------------- */
@@ -4653,6 +4838,7 @@ async function start() {
   };
   $("ledClose").onclick = closeLedger;
   $("ledXlsx").onclick = () => exportLedgerXlsx().catch((e) => toast("作成できませんでした：" + e.message, 8e3));
+  $("ledCards").onclick = () => printCards(curLedger().items.filter((i) => SEL.has(i.uid))).catch((e) => toast("印刷できませんでした：" + e.message, 8e3));
   $("ledPrint").onclick = () => {
     document.body.classList.add("printing-led");
     window.print();
@@ -4664,7 +4850,7 @@ async function start() {
   const st = await Store.init();
   if (st === "ok") return ready();
   $("setup").hidden = false;
-  $("setupMsg").innerHTML = st === "need-permission" ? `前回のフォルダ「<b>${esc(Store.dir.name)}</b>」を使います。下のボタンを押して、使用を許可してください。` : "最初に、データを保存するフォルダを選んでください（例：共有フォルダの「道路パトロール」）。<br>タブレットから取り込んだ記録・写真・台帳は、すべてこのフォルダに保存されます。";
+  $("setupMsg").innerHTML = st === "need-permission" ? `データのフォルダ：<b>${esc(Store.dir.name)}</b>` : "データを保存するフォルダを選んでください（例：01_アプリのデータ）";
   $("setupBtn").textContent = st === "need-permission" ? "このフォルダを使う" : "フォルダを選ぶ";
   $("setupBtn").onclick = async () => {
     try {

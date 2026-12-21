@@ -5145,7 +5145,7 @@ function bc(step) {
   } catch (e) {
   }
 }
-const APP_VER = "2026-12-21b";
+const APP_VER = "2026-12-22a";
 function deviceInfo() {
   const n = navigator;
   return [
@@ -5640,7 +5640,7 @@ async function clearCycle() {
       return;
     }
   }
-  const msg = (last ? `クリアの前に、<b>${cyc}巡目の最終日（${keyLabel(last)}）</b>の日報・異常箇所カード・日次データを「Download」に保存します。<br>` : `${cyc}巡目の記録がないため、ファイルは保存しません。<br>`) + "保存できたら、地図の青い表示がすべて赤（未巡回）に戻り、" + (cyc + 1) + "巡目として数え直します。日付ごとの記録は残ります。";
+  const msg = (last ? `クリアの前に、<b>${cyc}巡目の最終日（${keyLabel(last)}）</b>の日報・日次データを「Download」に保存します。<br>` : `${cyc}巡目の記録がないため、ファイルは保存しません。<br>`) + "保存できたら、地図の青い表示がすべて赤（未巡回）に戻り、" + (cyc + 1) + "巡目として数え直します。日付ごとの記録は残ります。";
   confirmSheet("巡回済（青）をクリアしますか？", msg, last ? "保存してクリア" : "クリアする", async () => {
     if (last) {
       try {
@@ -5791,7 +5791,7 @@ async function showReport(key) {
     ${tb.rows.length ? `<div style="overflow-x:auto"><table class="cov"><tr><th>路線</th><th>区分</th><th>延長m</th><th>当日m</th><th>累計</th></tr>
     ${tb.rows.map((r) => `<tr><td>${escapeHtml(r.route)}</td><td>${r.dir || "上下共通"}</td><td>${Math.round(r.len)}</td><td>${Math.round(r.day)}</td><td><span class="pill" style="background:${r.cumPct >= 90 ? "var(--ok)" : "var(--mid)"}">${r.cumPct.toFixed(0)}%</span></td></tr>`).join("")}</table></div>` : ""}
     <button class="btn" id="xXlsx" style="background:var(--navy);color:var(--onnavy);border-color:var(--navy);min-height:64px;font-size:21px">日報（Excel）を保存</button>
-    <div class="hint" style="margin-top:-2px">日報${d.events.length ? "・異常箇所カード" : ""}（Excel）と、パソコン版に取り込む「日次データ」をまとめて保存します。</div>
+    <div class="hint" style="margin-top:-2px">日報（Excel）と、パソコン版に取り込む「日次データ」（走行記録・異常箇所・写真）をまとめて保存します。異常箇所カードは、パソコン版の台帳から印刷します。</div>
     <div class="hint">保存先：タブレットの「内部ストレージ ＞ Download」。パソコンにUSB-Cでつなぐと、パソコンから取り出せます（ファイル名は「道路パト_」で始まります）。同じ日に2回以上保存すると、名前の後ろに (1) などが付きます。</div>
     <div class="row"><button class="big ghost" id="xClose">閉じる</button></div>`, (root) => {
     root.querySelector("#xClose").onclick = closeSheet;
@@ -5814,7 +5814,8 @@ async function showReport(key) {
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /* what = { xlsx: 日報・異常箇所カード, gis: GeoJSON・GPX } */
 async function saveAllFiles(d, tb, key, what = { xlsx: true, gis: true }) {
-  const hasEv = d.events.length > 0, nf = (what.xlsx ? hasEv ? 2 : 1 : 0) + (what.gis ? 2 : 0) + (what.daily ? 1 : 0);
+  /* 異常箇所カードはパソコン版の台帳から印刷する（タブレットでは作らない）。what.card のときだけ作る */
+  const hasEv = d.events.length > 0 && !!what.card, nf = (what.xlsx ? hasEv ? 2 : 1 : 0) + (what.gis ? 2 : 0) + (what.daily ? 1 : 0);
   await saveStep(`${nf}つのファイルを作成しています…`);
   const out = [];
   if (what.xlsx) {
