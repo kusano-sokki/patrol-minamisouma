@@ -4089,6 +4089,13 @@ class Coverage {
   constructor(gj, pieceLen) {
     this.gj = gj;
     this.pieceLen = pieceLen;
+    /* 同じ路線データなら、区間の分割と索引は1回だけ作り、2回目からは巡回状態だけ新しくして使い回す（日報作成の高速化） */
+    const bc = Coverage._baseCache || (Coverage._baseCache = new WeakMap()), base = bc.get(gj);
+    if (base && base.len === pieceLen) {
+      Object.assign(this, base.fields);
+      this.pieces = base.pieces.map((p) => Object.assign({}, p, { visited: false, bins: new Uint8Array(p.bins.length), nhit: 0 }));
+      return;
+    }
     const c = [];
     gj.features.forEach((f) => f.geometry.coordinates.forEach((q) => c.push(q)));
     let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
@@ -4119,6 +4126,7 @@ class Coverage {
     gj.features.forEach((f, fi) => this._split(f, fi));
     this.pieces.forEach((p, i) => this._index(p, i));
     this._iso();
+    bc.set(gj, { len: pieceLen, pieces: this.pieces.map((p) => Object.assign({}, p, { visited: false, nhit: 0 })), fields: { lon0: this.lon0, lat0: this.lat0, kx: this.kx, ky: this.ky, bounds: this.bounds, directional: this.directional, grid: this.grid, cell: this.cell } });
   }
   /* 各区間から「別の路線」までの距離（最大 ISO_FAR）。同じ線でも50m以上離れた部分（つづら折りなど）は別の路線として扱う。
      同じ路線データなら結果は同じなので、路線データごとに1回だけ計算して使い回す */
@@ -5130,7 +5138,7 @@ function bc(step) {
   } catch (e) {
   }
 }
-const APP_VER = "2026-12-18a";
+const APP_VER = "2026-12-21a";
 function deviceInfo() {
   const n = navigator;
   return [
@@ -5803,12 +5811,13 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 /* what = { xlsx: 日報・異常箇所カード, gis: GeoJSON・GPX } */
 async function saveAllFiles(d, tb, key, what = { xlsx: true, gis: true }) {
   const hasEv = d.events.length > 0, nf = (what.xlsx ? hasEv ? 2 : 1 : 0) + (what.gis ? 2 : 0);
-  toast(`${nf}つのファイルを作成しています…`, 2e4);
+  await saveStep(`${nf}つのファイルを作成しています…`);
   const out = [];
   if (what.xlsx) {
     const b = await buildXlsx(d, tb);
     out.push(new File([b], `道路パト_日報_${distFile(d.routeName)}${keyFile(key)}.xlsx`, { type: XLSX_MIME }));
     if (hasEv) {
+      await saveStep("異常箇所カードを作成しています…");
       const c = await buildCardXlsx(d);
       out.push(new File([c], `道路パト_異常箇所カード_${distFile(d.routeName)}${keyFile(key)}.xlsx`, { type: XLSX_MIME }));
     }
@@ -6060,13 +6069,20 @@ const toB64 = (blob) => new Promise((r) => {
   fr.onload = () => r(fr.result.split(",")[1]);
   fr.readAsDataURL(blob);
 });
+/* 重い処理の合間に画面を更新させる（進み具合の表示を出し、画面が固まったように見えないようにする） */
+const uiBreath = () => new Promise((r) => setTimeout(r, 0));
+async function saveStep(msg) {
+  toast(msg, 6e4);
+  await new Promise((r) => setTimeout(r, 40));
+}
 async function lastVisitDates(d) {
   const cyc = keyCyc(d.key), date = keyDate(d.key);
   const trips = (await DB.all("trips").catch(() => [])).filter((t) => (!cyc || cycleOf(t.start) === cyc) && dayKey(t.start) <= date).sort((a, b) => a.start - b.start);
-  const last = {};
+  const last = {}, c = new Coverage(routesGJ, S.pieceLen);
   for (const t of trips) {
-    const c = new Coverage(routesGJ, S.pieceLen);
+    c.reset();
     c.add(t.id === (trip && trip.id) ? trip.points : t.points, bufFor(t));
+    await uiBreath();
     c.summary().rows.forEach((r) => {
       if (r.done > 0) last[r.route + "|" + r.dir] = dayKey(t.start);
     });
@@ -6287,13 +6303,22 @@ async function buildXlsx(d, tb) {
   ms.getRow(2).height = 20.1;
   {
     const IW = 1050, IH = 711, nr = Math.ceil(IH * 72 / 96 / 15);
-    const ov = await drawOverview(d, tb.dc, Math.round(IW * 1.5), Math.round(IH * 1.5));
-    const ovB = await new Promise((r) => ov.toBlob(r, "image/png"));
     for (let i = 1; i <= nr; i++) ms.getRow(2 + i).height = 15;
-    ms.addImage(wb.addImage({ base64: await toB64(ovB), extension: "png" }), { tl: { nativeCol: 0, nativeColOff: 0, nativeRow: 2, nativeRowOff: 0 }, ext: { width: IW, height: IH }, editAs: "oneCell" });
     ms.pageSetup.printArea = `A1:N${2 + nr}`;
+    await saveStep("日報を作成しています…（巡回状況図）");
+    try {
+      const ov = await drawOverview(d, tb.dc, Math.round(IW * 1.5), Math.round(IH * 1.5));
+      const ovB = await new Promise((r) => ov.toBlob(r, "image/png"));
+      if (!ovB) throw new Error("画像を作れませんでした");
+      ms.addImage(wb.addImage({ base64: await toB64(ovB), extension: "png" }), { tl: { nativeCol: 0, nativeColOff: 0, nativeRow: 2, nativeRowOff: 0 }, ext: { width: IW, height: IH }, editAs: "oneCell" });
+    } catch (e) {
+      ms.getCell("A4").value = "巡回状況図を作成できませんでした（" + (e && e.message || e) + "）。アプリを開き直して、もう一度保存してください。";
+      ms.getCell("A4").font = { color: { argb: "FFB3261E" } };
+    }
   }
+  await saveStep("日報を作成しています…（全路線の巡回状況）");
   await addAllRoutesSheet(wb, head, box, d);
+  await saveStep("日報を作成しています…（ファイルに書き出し中）");
   wb.eachSheet((w) => {
     w.eachRow({ includeEmpty: true }, (row) => row.eachCell({ includeEmpty: true }, (cl) => {
       cl.font = Object.assign({}, cl.font || {}, { name: FN });
