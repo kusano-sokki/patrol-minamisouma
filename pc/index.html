@@ -699,6 +699,7 @@ button{font-family:inherit}
 .card small{display:block;color:var(--muted);font-size:12px}
 .card b{font-size:22px}
 #map{height:560px;border:1px solid var(--line);border-radius:10px;background:#fff}
+body.printing-cov #map{width:275mm;height:150mm;box-sizing:border-box;border-radius:0}
 .legend{display:flex;gap:16px;align-items:center;font-size:13px;color:#33414d;margin:6px 0}
 .legend i{display:inline-block;width:26px;height:5px;border-radius:3px;margin-right:5px;vertical-align:middle}
 .legend em{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-1px;font-style:normal}
@@ -730,6 +731,7 @@ button{font-family:inherit}
 #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#14202bee;color:#fff;padding:12px 20px;border-radius:10px;font-size:15px;z-index:3000;max-width:90%}
 #busy{position:fixed;inset:0;background:#ffffffb0;z-index:2500;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
 #printTitle{display:none}
+.fullctl a{width:auto!important;padding:0 6px;font-size:12px;font-weight:700}
 .period{display:flex;align-items:center;gap:8px}
 .tbl th[data-col]{white-space:nowrap}
 .tbl th .fbtn{margin-left:4px;font-size:10px;padding:1px 4px;border:1px solid #9aa5b1;border-radius:3px;background:#fff;color:#33414d;cursor:pointer;vertical-align:middle}
@@ -768,7 +770,7 @@ button{font-family:inherit}
   main{padding:0}
   body.printing-cov #tab-led,body.printing-cov #tab-imp{display:none!important}
   body.printing-cov #printTitle{display:block;font-size:16px;font-weight:700;margin:0 0 6px}
-  body.printing-cov #map{height:150mm;border:1px solid #999}
+  body.printing-cov #map{width:275mm;height:150mm;border:1px solid #999}
   body.printing-cov .tblwrap{max-height:none;overflow:visible;border:0}
   body.printing-cov #covTable{break-before:page}
   body.printing-led #tab-cov,body.printing-led #tab-imp{display:none!important}
@@ -3515,7 +3517,7 @@ button{font-family:inherit}
    ・タブレットの「日次データ」と路線データを取り込み、市全体の巡回状況（青・赤）と異常・修繕台帳を管理する
    ・データは選んだフォルダ（市のパソコン・共有フォルダ）に保存し、インターネットには送らない
    ・巡回の判定はタブレットと同じ仕組み（下の「共通の判定部品」）で計算し直す */
-const PC_VER = "2026-12-22b";
+const PC_VER = "2026-12-22e";
 const $ = (id) => document.getElementById(id);
 const NS = location.pathname.split("/").filter(Boolean)[0] || "local";
 let S = { coverRatio: 50, pieceLen: 10, buffer: 10, bufferUsb: 8 };
@@ -4288,6 +4290,19 @@ function initMap() {
   evLayer = L.layerGroup().addTo(map);
   labelLayer = L.layerGroup();
   map.on("zoomend moveend", showLabels);
+  const Full = L.Control.extend({
+    onAdd() {
+      const d = L.DomUtil.create("div", "leaflet-bar fullctl noprint");
+      d.innerHTML = '<a href="#" role="button" title="全体を表示">全体</a>';
+      L.DomEvent.disableClickPropagation(d);
+      d.firstChild.onclick = (e) => {
+        e.preventDefault();
+        if (fullBounds && fullBounds.isValid()) map.fitBounds(fullBounds, { padding: [20, 20], maxZoom: 17 });
+      };
+      return d;
+    }
+  });
+  new Full({ position: "topleft" }).addTo(map);
   mapReady = true;
 }
 /* sel：絞り込み中の路線（key の Set）。null のときは全部。絞り込み外の路線は灰色の細線にする */
@@ -4356,12 +4371,12 @@ function buildLabels(r) {
     mk(cov.ll(...m.pts[Math.floor(m.pts.length / 2)]), a);
   });
 }
-let labelSel = null;
+let labelSel = null, printingMap = false, fullBounds = null;
 function showLabels() {
   if (!mapReady) return;
   // 拡大したとき（ズーム15以上）に表示。絞り込みが少ない路線数（40以下）のときは、縮小していても表示
-  const few = labelSel && labelSel.size <= 40;
-  const on = map.getZoom() >= LABEL_MINZOOM || few;
+  const few = labelSel && labelSel.size <= 40, minZ = printingMap ? LABEL_MINZOOM - 1 : LABEL_MINZOOM;
+  const on = map.getZoom() >= minZ || few;
   if (on && !map.hasLayer(labelLayer)) labelLayer.addTo(map);
   else if (!on && map.hasLayer(labelLayer)) map.removeLayer(labelLayer);
   if (!on) return;
@@ -4370,7 +4385,7 @@ function showLabels() {
   labelMarks.forEach((o) => {
     let want = (!labelSel || labelSel.has(o.key)) && bd.contains(o.m.getLatLng());
     // 縮小表示のときは、1路線につきラベル1つ
-    if (want && z < LABEL_MINZOOM) {
+    if (want && z < minZ) {
       if (seen.has(o.key)) want = false;
       else seen.add(o.key);
     }
@@ -4509,6 +4524,7 @@ function applyFilter(fit = true) {
   const b = drawCoverage(lastResult, sel);
   const routes = sel ? new Set(show.map((x) => String(x.route))) : null;
   drawEvents((APP.ledger.items || []).filter((it) => it.status !== "完了" && (!routes || routes.has(String(it.route)))));
+  fullBounds = b;
   showLabels();
   if (fit && b.isValid()) map.fitBounds(b, { padding: [20, 20], maxZoom: 17 });
   return b;
@@ -4547,10 +4563,14 @@ async function renderCoverage() {
 }
 async function printCoverage() {
   if (!lastResult) return;
+  // 画面で見ている範囲のまま印刷する（印刷用に地図の大きさが変わるので、同じ範囲が入るように合わせ直す）
+  const view = map.getBounds(), c0 = map.getCenter(), z0 = map.getZoom(), snap = map.options.zoomSnap;
+  printingMap = true;
   document.body.classList.add("printing-cov");
   map.invalidateSize();
-  const b = applyFilter(false);
-  if (b.isValid()) map.fitBounds(b, { padding: [10, 10], maxZoom: 17 });
+  map.options.zoomSnap = 0.1;
+  map.fitBounds(view, { padding: [0, 0], animate: false });
+  showLabels();
   await busy("印刷の準備をしています（地図の読み込み待ち）…");
   await sleep(2500);
   await busy("");
@@ -4559,7 +4579,13 @@ async function printCoverage() {
   window.print();
   document.title = t0;
   document.body.classList.remove("printing-cov");
-  setTimeout(() => map.invalidateSize(), 100);
+  printingMap = false;
+  map.options.zoomSnap = snap;
+  setTimeout(() => {
+    map.invalidateSize();
+    map.setView(c0, z0, { animate: false });
+    showLabels();
+  }, 100);
 }
 async function newCycle() {
   const r = lastResult;
@@ -4580,10 +4606,7 @@ async function newCycle() {
   TF.filt = {};
   renderCoverage.fitted = false;
   await renderCoverage();
-  if (xl) {
-    alert("新しい巡回を始めました。\n\n続けて、これまでの巡回状況のExcelを保存します。保存する場所を選んでください。\n（同じExcelは、データフォルダの「巡回」の中にも保存してあります）");
-    await saveFile(xl.blob, xl.name);
-  } else toast("新しい巡回を始めました", 6e3);
+  alert("新しい巡回を始めました。" + (xl ? `\n\nデータフォルダの「巡回」に、${file} を保存しました。` : ""));
 }
 
 /* ---------------- Excel ---------------- */
@@ -4733,14 +4756,26 @@ function renderLedger() {
     if (e.target.closest(".chk")) return;
     openItem(tr.dataset.uid);
   });
+  // 見出しの□：表示中が全部選ばれていれば ☑、一部なら ━、なしなら □。押すたびに「全部選ぶ」⇔「全部外す」
+  const syncAll = () => {
+    const a = $("chkAll");
+    if (!a) return;
+    const n = items.filter((i) => SEL.has(i.uid)).length;
+    a.checked = n > 0 && n === items.length;
+    a.indeterminate = n > 0 && n < items.length;
+    a.title = a.checked ? "すべて外す" : "すべて選ぶ";
+  };
   $("ledTable").querySelectorAll("[data-sel]").forEach((c) => c.onchange = () => {
     c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel);
+    syncAll();
     updSel();
   });
   if ($("chkAll")) $("chkAll").onchange = () => {
-    items.forEach((i) => $("chkAll").checked ? SEL.add(i.uid) : SEL.delete(i.uid));
+    const all = items.every((i) => SEL.has(i.uid));
+    items.forEach((i) => all ? SEL.delete(i.uid) : SEL.add(i.uid));
     renderLedger();
   };
+  syncAll();
   updSel();
   const st = ledgerStats(L0.items);
   $("ledStats").innerHTML = `<div class="cards"><div class="card"><small>件数</small><b>${st.total}件</b></div><div class="card"><small>完了</small><b>${st.nDone}件</b></div><div class="card"><small>費用の合計</small><b>${st.cost.toLocaleString()}円</b></div><div class="card"><small>発見から完了まで（平均）</small><b>${st.avgDays == null ? "―" : st.avgDays.toFixed(1) + "日"}</b></div></div>
@@ -4809,10 +4844,7 @@ async function closeLedger() {
   await saveLedger();
   await loadAll();
   renderAll();
-  if (xl) {
-    alert(`台帳を締めました。新しい台帳に ${carry.length}件 を引き継ぎました。\n\n続けて、確定した台帳のExcelを保存します。保存する場所（例：台帳のExcelを置くフォルダ）を選んでください。\n（同じExcelは、データフォルダの「台帳」の中にも保存してあります）`);
-    await saveFile(xl.blob, xl.name);
-  } else toast(`台帳を締めました。新しい台帳に ${carry.length}件 を引き継ぎました`, 6e3);
+  alert(`台帳を締めました。新しい台帳に ${carry.length}件 を引き継ぎました。` + (xl ? `\n\nデータフォルダの「台帳」に、${file.replace(/\.json$/, ".xlsx")} を保存しました。` : ""));
 }
 async function exportLedgerXlsx(L0 = curLedger(), onlyBuffer = false) {
   await busy("Excelを作成しています…");
