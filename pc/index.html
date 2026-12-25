@@ -731,6 +731,12 @@ body.printing-cov #map{width:275mm;height:150mm;box-sizing:border-box;border-rad
 #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#14202bee;color:#fff;padding:12px 20px;border-radius:10px;font-size:15px;z-index:3000;max-width:90%}
 #busy{position:fixed;inset:0;background:#ffffffb0;z-index:2500;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
 #printTitle{display:none}
+.evm-wrap{background:none;border:0}
+.evm{box-sizing:border-box;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 3px #0006;color:#fff;font:700 12px/20px sans-serif;text-align:center;cursor:pointer}
+.evlist{display:flex;flex-direction:column;gap:6px;font-size:13px;min-width:200px}
+.evlist a{color:#14202b;text-decoration:none;padding:3px 4px;border-radius:4px}.evlist a:hover{background:#e6eef7}
+.evlist i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.leaflet-control-layers{font-size:13px}
 .fullctl a{width:auto!important;padding:0 6px;font-size:12px;font-weight:700}
 .period{display:flex;align-items:center;gap:8px}
 .tbl th[data-col]{white-space:nowrap}
@@ -766,7 +772,7 @@ body.printing-cov #map{width:275mm;height:150mm;box-sizing:border-box;border-rad
 @media print{
   @page{size:A4 landscape;margin:10mm}
   body{background:#fff}
-  header,nav,.noprint,#toast,#busy,.leaflet-control-zoom{display:none!important}
+  header,nav,.noprint,#toast,#busy,.leaflet-control-zoom,.leaflet-control-layers{display:none!important}
   main{padding:0}
   body.printing-cov #tab-led,body.printing-cov #tab-imp{display:none!important}
   body.printing-cov #printTitle{display:block;font-size:16px;font-weight:700;margin:0 0 6px}
@@ -811,7 +817,7 @@ body.printing-cov #map{width:275mm;height:150mm;box-sizing:border-box;border-rad
   <div id="printTitle"></div>
   <div id="covBody"></div>
   <div class="cards" id="covSum"></div>
-  <div class="legend"><span><i style="background:var(--todo)"></i>未巡回</span><span><i style="background:var(--done)"></i>巡回済</span><label class="noprint"><input type="checkbox" id="showEv" checked> 未完了の異常箇所を表示</label><span><em style="background:#d32f2f"></em>未対応</span><span><em style="background:#c96a00"></em>業者手配済</span><span><em style="background:#1565c0"></em>対応中</span></div>
+  <div class="legend"><span><i style="background:var(--todo)"></i>未巡回</span><span><i style="background:var(--done)"></i>巡回済</span><label class="noprint"><input type="checkbox" id="showEv" checked> 未完了の異常箇所を表示</label><span><em style="background:#d32f2f"></em>未対応 <b id="lgU">0</b></span><span><em style="background:#c96a00"></em>業者手配済 <b id="lgG">0</b></span><span><em style="background:#1565c0"></em>対応中 <b id="lgT">0</b></span><span id="lgNote"></span></div>
   <div id="map"></div>
   <div class="tblwrap" id="covTable"></div>
 </section>
@@ -3517,7 +3523,7 @@ body.printing-cov #map{width:275mm;height:150mm;box-sizing:border-box;border-rad
    ・タブレットの「日次データ」と路線データを取り込み、市全体の巡回状況（青・赤）と異常・修繕台帳を管理する
    ・データは選んだフォルダ（市のパソコン・共有フォルダ）に保存し、インターネットには送らない
    ・巡回の判定はタブレットと同じ仕組み（下の「共通の判定部品」）で計算し直す */
-const PC_VER = "2026-12-22e";
+const PC_VER = "2026-12-25a";
 const $ = (id) => document.getElementById(id);
 const NS = location.pathname.split("/").filter(Boolean)[0] || "local";
 let S = { coverRatio: 50, pieceLen: 10, buffer: 10, bufferUsb: 8 };
@@ -4280,12 +4286,30 @@ async function coverageAll() {
 
 /* ---------------- 地図 ---------------- */
 let map, covLayer, evLayer, labelLayer, mapReady = false, labelMarks = [];
-const pieceRenderer = () => L.canvas({ padding: 0.3 });
+let covRend = null, photoMode = false;
 const LABEL_EVERY = 400, LABEL_MINZOOM = 15;
 function initMap() {
   if (mapReady) return;
   map = L.map("map", { zoomControl: true, preferCanvas: true }).setView([37.64, 140.96], 13);
-  L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' }).addTo(map);
+  const att = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>';
+  const bases = {
+    "淡色地図": L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: att }),
+    "標準地図": L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", { maxZoom: 18, attribution: att }),
+    "写真": L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", { maxZoom: 18, attribution: att })
+  };
+  const pick = bases[APP.settings.basemap] ? APP.settings.basemap : "淡色地図";
+  photoMode = pick === "写真";
+  bases[pick].addTo(map);
+  L.control.layers(bases, null, { position: "topright", collapsed: false }).addTo(map);
+  map.on("baselayerchange", (e) => {
+    photoMode = e.name === "写真";
+    APP.settings.basemap = e.name;
+    saveSettings();
+    if (lastResult) applyFilter(false);
+  });
+  // 路線の線は1枚の層（使い回す）。異常の点は、その上の専用の層に置く（線の層に覆われてクリックできなくなるのを防ぐ）
+  covRend = L.canvas({ padding: 0.3 });
+  map.createPane("evPane").style.zIndex = 620;
   covLayer = L.layerGroup().addTo(map);
   evLayer = L.layerGroup().addTo(map);
   labelLayer = L.layerGroup();
@@ -4308,7 +4332,7 @@ function initMap() {
 /* sel：絞り込み中の路線（key の Set）。null のときは全部。絞り込み外の路線は灰色の細線にする */
 function drawCoverage(r, sel) {
   covLayer.clearLayers();
-  const rend = pieceRenderer(), b = L.latLngBounds([]), P = r.cov.pieces;
+  const rend = covRend, b = L.latLngBounds([]), P = r.cov.pieces;
   const pk = (p) => keyOf(p.route, p.directional ? p.dir : "");
   let i = 0;
   while (i < P.length) {
@@ -4316,7 +4340,9 @@ function drawCoverage(r, sel) {
     let st = null, pts = [];
     const flush = () => {
       if (pts.length < 2) return;
-      const o = st === "x" ? { color: "#9aa5b1", weight: 2, opacity: 0.6 } : { color: st === "v" ? "#1565c0" : "#e53935", weight: 4, opacity: 0.9 };
+      const o = st === "x" ? { color: photoMode ? "#ffffff" : "#9aa5b1", weight: 2, opacity: photoMode ? 0.7 : 0.6 } : { color: st === "v" ? "#1565c0" : "#e53935", weight: 4, opacity: photoMode ? 1 : 0.9 };
+      // 写真のときは白い縁取りを付けて、線を見やすくする
+      if (photoMode && st !== "x") L.polyline(pts, { renderer: rend, interactive: false, color: "#ffffff", weight: 7, opacity: 0.95 }).addTo(covLayer);
       L.polyline(pts, Object.assign({ renderer: rend, interactive: false }, o)).addTo(covLayer);
       if (st !== "x") pts.forEach((q) => b.extend(q));
     };
@@ -4394,11 +4420,43 @@ function showLabels() {
     else if (!want && has) labelLayer.removeLayer(o.m);
   });
 }
-function drawEvents(items) {
+/* 異常の点：5m以内のものは1つにまとめて件数を出す。色はまとめた中でいちばん急ぐもの。急ぐものほど上に描く */
+const EV_RANK = { "対応中": 0, "業者手配済": 1, "未対応": 2 };
+function drawEvents(items, filtered) {
   evLayer.clearLayers();
+  const cnt = { "未対応": 0, "業者手配済": 0, "対応中": 0 };
+  items.forEach((it) => cnt[it.status] != null && cnt[it.status]++);
+  $("lgU").textContent = cnt["未対応"];
+  $("lgG").textContent = cnt["業者手配済"];
+  $("lgT").textContent = cnt["対応中"];
+  $("lgNote").textContent = filtered ? "（絞り込んだ路線のみ）" : "";
   if (!$("showEv").checked) return;
+  const groups = [];
   for (const it of items) {
-    L.circleMarker([it.lat, it.lon], { radius: 7, color: "#fff", weight: 2, fillColor: STATUS_COLOR[it.status] || "#c96a00", fillOpacity: 1 }).bindTooltip(`No.${it.no} ${esc(it.type)}（${esc(it.status)}）`).on("click", () => openItem(it.uid)).addTo(evLayer);
+    const g = groups.find((g) => hav([g.lat, g.lon], [it.lat, it.lon]) <= 5);
+    if (g) g.items.push(it);
+    else groups.push({ lat: it.lat, lon: it.lon, items: [it] });
+  }
+  groups.forEach((g) => {
+    g.items.sort((a, b) => (EV_RANK[b.status] || 0) - (EV_RANK[a.status] || 0) || a.no - b.no);
+    g.rank = EV_RANK[g.items[0].status] || 0;
+  });
+  groups.sort((a, b) => a.rank - b.rank);
+  for (const g of groups) {
+    const n = g.items.length, top = g.items[0], sz = n > 1 ? 24 : 18;
+    const icon = L.divIcon({ className: "evm-wrap", html: `<div class="evm" style="width:${sz}px;height:${sz}px;background:${STATUS_COLOR[top.status] || "#c96a00"}">${n > 1 ? n : ""}</div>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] });
+    const m = L.marker([g.lat, g.lon], { icon, pane: "evPane", zIndexOffset: g.rank * 1000, keyboard: false, riseOnHover: true });
+    m.bindTooltip(g.items.map((it) => `No.${it.no} ${esc(it.type)}（${esc(it.status)}）`).join("<br>"), { direction: "top", offset: [0, -sz / 2] });
+    if (n === 1) m.on("click", () => openItem(top.uid));
+    else {
+      m.bindPopup(`<div class="evlist"><b>この場所の異常（${n}件）</b>${g.items.map((it) => `<a href="#" data-uid="${esc(it.uid)}"><i style="background:${STATUS_COLOR[it.status]}"></i>No.${it.no} ${esc(it.type)}（${esc(it.status)}）</a>`).join("")}</div>`);
+      m.on("popupopen", (e) => e.popup.getElement().querySelectorAll("[data-uid]").forEach((a) => a.onclick = (ev) => {
+        ev.preventDefault();
+        map.closePopup();
+        openItem(a.dataset.uid);
+      }));
+    }
+    m.addTo(evLayer);
   }
 }
 
@@ -4523,7 +4581,7 @@ function applyFilter(fit = true) {
   labelSel = sel;
   const b = drawCoverage(lastResult, sel);
   const routes = sel ? new Set(show.map((x) => String(x.route))) : null;
-  drawEvents((APP.ledger.items || []).filter((it) => it.status !== "完了" && (!routes || routes.has(String(it.route)))));
+  drawEvents((APP.ledger.items || []).filter((it) => it.status !== "完了" && (!routes || routes.has(String(it.route)))), !!sel);
   fullBounds = b;
   showLabels();
   if (fit && b.isValid()) map.fitBounds(b, { padding: [20, 20], maxZoom: 17 });

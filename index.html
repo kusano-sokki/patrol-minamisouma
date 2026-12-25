@@ -3790,7 +3790,7 @@ window.addEventListener("error", function(e) {
 </script>
 <script>"use strict";
 const DEFAULT_ROUTES = { "type": "FeatureCollection", "name": "", "features": [] };
-const DEF = { name: "", car: "", source: "phone", recStep: 1, buffer: 10, bufferUsb: 8, maxAcc: 30, pieceLen: 10, stopSpeed: 0.8, headingUp: false, coverRatio: 50, dgMaxAcc: 5 };
+const DEF = { name: "", car: "", basemap: "pale", source: "phone", recStep: 1, buffer: 10, bufferUsb: 8, maxAcc: 30, pieceLen: 10, stopSpeed: 0.8, headingUp: false, coverRatio: 50, dgMaxAcc: 5 };
 let S = Object.assign({}, DEF);
 try {
   Object.assign(S, JSON.parse(localStorage.getItem(rpKey("rp_settings")) || "{}"));
@@ -4458,7 +4458,9 @@ class Coverage {
 }
 const CAN_ROTATE = RP_ROTATE && typeof L.Map.prototype.setBearing === "function";
 const map = L.map("map", CAN_ROTATE ? { zoomControl: false, attributionControl: true, rotate: true, bearing: 0, rotateControl: false, touchRotate: false, compassBearing: false, shiftKeyRotate: false } : { zoomControl: false, attributionControl: true }).setView([37.7615, 140.4745], 17);
-L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' }).addTo(map);
+/* 背景地図：淡色（最初の表示。赤・青の線が見やすい）／標準（建物・道路がはっきり） */
+const BASEMAPS = { pale: "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", std: "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png" };
+const baseLayer = L.tileLayer(BASEMAPS[S.basemap] || BASEMAPS.pale, { maxZoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>' }).addTo(map);
 L.control.zoom({ position: "bottomright" }).addTo(map);
 const css = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 let routesGJ = DEFAULT_ROUTES, cov = null, pieceLayer = L.layerGroup().addTo(map), pieceLines = [];
@@ -5145,7 +5147,7 @@ function bc(step) {
   } catch (e) {
   }
 }
-const APP_VER = "2026-12-22a";
+const APP_VER = "2026-12-25a";
 function deviceInfo() {
   const n = navigator;
   return [
@@ -5553,6 +5555,7 @@ $("menuBtn").onclick = async () => {
     <div class="sec"><b>設定</b>
       <label class="f" for="sName">担当者名</label><input type="text" id="sName" value="${escapeHtml(S.name)}">
       <label class="f" for="sCar">車両</label><input type="text" id="sCar" value="${escapeHtml(S.car)}">
+      <label class="f" for="sBase">背景地図</label><select id="sBase"><option value="pale">淡色地図（おすすめ：赤・青の線が見やすい）</option><option value="std">標準地図（建物・道路がはっきり）</option></select>
       <label class="f" for="sSrc">受信機</label>
       <select id="sSrc"><option value="phone">スマホ内蔵GNSS</option><option value="drogger">DG-PRO1S（Drogger GPS アプリ経由）</option><option value="usb">外部受信機を直接接続（試験的）</option><option value="demo">デモ走行（机上テスト用）</option></select>
       <div class="hint">DG-PRO1S は、メーカーの「Drogger GPS」アプリで接続し、Android の「仮の現在地情報アプリ」に Drogger GPS を設定して使います（設定は最初の1回だけ）。</div>
@@ -5578,6 +5581,7 @@ $("menuBtn").onclick = async () => {
     <div class="row"><button class="big ghost" id="mClose">閉じる</button></div>`, (root) => {
     root.querySelector("#sSrc").value = S.source;
     root.querySelector("#sWake").value = S.keepAwake === false ? "0" : "1";
+    root.querySelector("#sBase").value = BASEMAPS[S.basemap] ? S.basemap : "pale";
     root.querySelectorAll("[data-rep]").forEach((b) => b.onclick = () => {
       closeSheet();
       showReport(b.dataset.rep);
@@ -5599,6 +5603,8 @@ $("menuBtn").onclick = async () => {
       S.keepAwake = root.querySelector("#sWake").value !== "0";
       S.dgMaxAcc = Math.max(2, +root.querySelector("#sDgAcc").value || 5);
       S.coverRatio = Math.min(100, Math.max(10, +root.querySelector("#sRatio").value || 50));
+      S.basemap = root.querySelector("#sBase").value === "std" ? "std" : "pale";
+      baseLayer.setUrl(BASEMAPS[S.basemap]);
       const changed = ns !== S.source;
       S.source = ns;
       saveSettings();
